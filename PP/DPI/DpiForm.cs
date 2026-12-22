@@ -33,9 +33,11 @@ namespace PP
 
         public void Calc()
         {
-            m_dpi = (int)(PU.Display_DPI((int)inputPanelcs1.Value, (int)inputPanelcs2.Value, (double)inputPanelcs3.Value) + 0.5);
+            float a = PU.Display_DPI((int)inputPanelcs1.Value, (int)inputPanelcs2.Value, (double)inputPanelcs3.Value);
 
-            lbDpi.Text = $"{m_dpi}DPI";
+			m_dpi = (int)(a + 0.5);
+
+            lbDpi.Text = $"{a}DPI";
 		}
 
         private void inputPanelcs1_ValueChanged(object sender, EventArgs e)

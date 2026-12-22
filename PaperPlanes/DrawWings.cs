@@ -657,13 +657,13 @@ namespace PaperPlanes
 					//理想的な垂直尾翼
 					sv = VerVolumeRate * m_Main.HorArea * m_Main.WingSpan / (m_TailV.AerodynamicCenterPosH - m_Main.AerodynamicCenterPosH);
 					kh = m_TailH.HorArea * (m_TailH.AerodynamicCenterPosH - m_Main.AerodynamicCenterPosH) / (m_Main.HorArea * m_Main.HorMacLength);
-					kv = (m_TailV.VerArea/2) * (m_TailV.AerodynamicCenterPosV - m_Main.AerodynamicCenterPosH) / (m_Main.HorArea * m_Main.WingSpan);
+					kv = m_TailV.VerArea * (m_TailV.AerodynamicCenterPosV - m_Main.AerodynamicCenterPosH) / (m_Main.HorArea * m_Main.WingSpan);
 
 					LO = (m_TailH.AerodynamicCenterPosH - m_Main.AerodynamicCenterPosH);
 					L1 =  LO * m_TailH.HorArea / (m_Main.HorArea + m_TailH.HorArea);
 
 					m_CG1 = m_Main.AerodynamicCenterPosH + L1;
-					m_CG = m_Main.AerodynamicCenterPosH + L1 - (LO * 0.103f);
+					m_CG = m_Main.AerodynamicCenterPosH + L1 - (LO * 0.1f);
 
 					break;
 				case EDIT_MODE.TWINTAIL:
@@ -677,7 +677,7 @@ namespace PaperPlanes
 					L1 =  LO * m_TwinTail.HorArea / (m_Main.HorArea + m_TwinTail.HorArea);
 
 					m_CG1 = m_Main.AerodynamicCenterPosH + L1;
-					m_CG = m_Main.AerodynamicCenterPosH + L1 - LO * 0.103f;
+					m_CG = m_Main.AerodynamicCenterPosH + L1 - LO * 0.1f;
 
 					break;
 			}

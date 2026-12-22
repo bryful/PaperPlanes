@@ -57,7 +57,10 @@ namespace PP
             double sz2 = sz * Math.Cos(r);
 
             double d = w / sz2;
-            return (float)d;
+            
+            double dd = Math.Sqrt(w * w + h * h) / sz;
+            
+            return (float)dd;
         }
     }
 }
