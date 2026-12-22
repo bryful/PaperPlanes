@@ -14,6 +14,11 @@
       "name": "debug",
       "configurePreset": "vs2026-x64",
       "configuration": "Debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "vs2026-x64",
+      "configuration": "Release"
     }
   ]
 }

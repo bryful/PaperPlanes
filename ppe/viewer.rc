@@ -2,6 +2,8 @@
 #include <windows.h>
 #include "viewer_resources.h"
 
+IDI_PPE ICON "ppe.ico"
+
 IDD_DISPLAY_DPI DIALOGEX 0, 0, 304, 116
 STYLE DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "表示DPIの調整"

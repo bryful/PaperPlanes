@@ -985,12 +985,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         Viewer viewer;
         viewer.initialize();
 
-        WNDCLASSW windowClass{};
+        WNDCLASSEXW windowClass{};
+        windowClass.cbSize = sizeof(windowClass);
         windowClass.lpfnWndProc = windowProc;
         windowClass.hInstance = instance;
+        const auto icon = MAKEINTRESOURCEW(IDI_PPE);
+        windowClass.hIcon = LoadIconW(instance, icon);
+        windowClass.hIconSm = static_cast<HICON>(LoadImageW(instance, icon, IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
         windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
         windowClass.lpszClassName = L"ppe.viewer";
-        if (!RegisterClassW(&windowClass)) throw std::runtime_error("RegisterClass failed");
+        if (!RegisterClassExW(&windowClass)) throw std::runtime_error("RegisterClassEx failed");
 
         HMENU menu = CreateMenu();
         HMENU file = CreatePopupMenu();
