@@ -1,0 +1,6 @@
+{
+	"allowDup": ["System.Runtime.CompilerServices.ScopedRefAttribute"],
+	"log": false,
+	"copyAttributes": true,
+	"internalizeExclude": []
+}

@@ -483,7 +483,7 @@ namespace PP
 			float a = m_HTail.Root + m_HTail.PosY;
 			if (m_TailMode == TailMode.Normal)
 			{
-				float aa = m_VTail.Root + m_HTail.PosY;
+				float aa = m_VTail.Root + m_VTail.PosY;
 				if (a < aa) a = aa;
 
 			}
@@ -494,7 +494,9 @@ namespace PP
 			float VArea = m_VTail.Area;
 			float MSpan = m_Main.Span * 2;
 
-			m_HTailAreaT = m_HTailVR_tentative * MArea * m_Main.MACLineLength / m_DistanceHTail;
+			m_HTailAreaT = m_DistanceHTail > 0
+				? m_HTailVR_tentative * MArea * m_Main.MACLineLength / m_DistanceHTail
+				: 0;
 			m_HTailVR = HArea * m_DistanceHTail / (MArea * m_Main.MACLineLength);
 			m_HTailAreaT = P.CF(m_HTailAreaT);
 			m_HTailVR = P.CF(m_HTailVR);
@@ -503,7 +505,9 @@ namespace PP
 			{
 				VArea *= 2;
 			}
-			m_VTailAreaT = m_VTailVR_tentative * MArea * MSpan / m_DistanceVTail;
+			m_VTailAreaT = m_DistanceVTail > 0
+				? m_VTailVR_tentative * MArea * MSpan / m_DistanceVTail
+				: 0;
 			m_VTailVR = VArea * m_DistanceVTail / (MArea * MSpan);
 			m_VTailAreaT = P.CF(m_VTailAreaT);
 			m_VTailVR = P.CF(m_VTailVR);
@@ -669,80 +673,54 @@ namespace PP
 		}
 		public void FromJson(string code)
 		{
+			TryFromJson(code);
+		}
+
+		private bool TryFromJson(string code)
+		{
 			try
 			{
-				if (code == "") return;
-				var doc = JsonNode.Parse(code);
-				if (doc != null)
-				{
-					JsonObject json = (JsonObject)doc;
-					float f = GetFloat(json, "HTailVRT");
-					if (f >= 0)
-					{
-						this.m_HTailVR_tentative = P.CF(f);
-					}
-					f = GetFloat(json, "VTailVRT");
-					if (f >= 0)
-					{
-						this.m_VTailVR_tentative = P.CF(f);
-					}
-					f = GetFloat(json, "CG");
-					if (f >= 0)
-					{
-						this.m_CenterG = P.CF(f);
-					}
+				if (!(JsonNode.Parse(code) is JsonObject json)) return false;
 
-					int v = GetInt(json, "TailMode");
-					if ((v >= 0) && (v < 2))
-					{
-						this.TailMode = (TailMode)v;
-					}
-					JsonObject a = GetObj(json, "Main");
-					if(a != null)
-					{
-						m_Main.JObj = a;
-					}
-					a = GetObj(json, "HTail");
-					if (a != null)
-					{
-						m_HTail.JObj = a;
-					}
-					a = GetObj(json, "VTail");
-					if (a != null)
-					{
-						m_VTail.JObj = a;
-					}
-					Calc();
-					OnWingChanged(new EventArgs());
+				JsonObject main = GetObj(json, "Main");
+				JsonObject hTail = GetObj(json, "HTail");
+				JsonObject vTail = GetObj(json, "VTail");
+				if (main == null && hTail == null && vTail == null) return false;
 
-				}
+				float f = GetFloat(json, "HTailVRT");
+				if (f >= 0) m_HTailVR_tentative = P.CF(f);
+				f = GetFloat(json, "VTailVRT");
+				if (f >= 0) m_VTailVR_tentative = P.CF(f);
+				f = GetFloat(json, "CG");
+				if (f >= 0) m_CenterG = P.CF(f);
+
+				int mode = GetInt(json, "TailMode");
+				if (mode >= 0 && mode < 2) TailMode = (TailMode)mode;
+
+				if (main != null) m_Main.JObj = main;
+				if (hTail != null) m_HTail.JObj = hTail;
+				if (vTail != null) m_VTail.JObj = vTail;
+
+				Calc();
+				OnWingChanged(new EventArgs());
+				return true;
 			}
 			catch
 			{
+				return false;
 			}
-			return;
 		}
+
 		public bool Load(string p)
 		{
-			bool ret = false;
-
 			try
 			{
-				if (File.Exists(p) == true)
-				{
-					string str = File.ReadAllText(p);
-					if (str != "")
-					{
-						FromJson(str);
-						ret = true;
-					}
-				}
+				return File.Exists(p) && TryFromJson(File.ReadAllText(p));
 			}
 			catch
 			{
-				ret = false;
+				return false;
 			}
-			return ret;
 		}
 		public bool Save(string p)
 		{

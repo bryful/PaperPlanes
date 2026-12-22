@@ -1,0 +1,16 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "viewer_resources.h"
+
+IDD_DISPLAY_DPI DIALOGEX 0, 0, 304, 116
+STYLE DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "表示DPIの調整"
+FONT 9, "Yu Gothic UI"
+BEGIN
+    LTEXT "定規を画面に当て、目盛りが表示の長さになるようDPIを調整してください。", -1, 10, 9, 284, 15
+    LTEXT "表示DPI", -1, 10, 30, 42, 12
+    EDITTEXT IDC_DISPLAY_DPI, 56, 27, 55, 14, ES_AUTOHSCROLL | WS_TABSTOP
+    CONTROL "", IDC_DPI_RULER, "Static", SS_OWNERDRAW, 10, 48, 284, 37
+    DEFPUSHBUTTON "OK", IDOK, 181, 94, 53, 14
+    PUSHBUTTON "キャンセル", IDCANCEL, 241, 94, 53, 14
+END
