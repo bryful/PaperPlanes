@@ -92,6 +92,11 @@ namespace
         return truncated == 0.0f ? 0.0f : truncated;
     }
 
+    // 1.05のように既に小数2桁の値は、floatの誤差で0.01減らないようそのまま使う。
+    float normalizeSavedValue(float value)
+    {
+        return std::round(value * 100.0f) / 100.0f == value ? value : truncateToHundredths(value);
+    }
 }
 
 Design calculateDesign(const DesignInput& input)
@@ -205,9 +210,9 @@ DesignInput decodeDesign(const JsonObject& design)
 DesignInput readDesign(const std::filesystem::path& path)
 {
     auto input = decodeDesign(readJsonFile(path));
-    input.cgPercent = truncateToHundredths(input.cgPercent);
-    input.horizontalTarget = truncateToHundredths(input.horizontalTarget);
-    input.verticalTarget = truncateToHundredths(input.verticalTarget);
+    input.cgPercent = normalizeSavedValue(input.cgPercent);
+    input.horizontalTarget = normalizeSavedValue(input.horizontalTarget);
+    input.verticalTarget = normalizeSavedValue(input.verticalTarget);
     return input;
 }
 
@@ -229,10 +234,9 @@ JsonObject encodeDesign(const DesignInput& input)
     return object;
 }
 
-void writeJsonFile(const JsonObject& object, const std::filesystem::path& path)
+// 書き込みに失敗しても元のファイルを壊さないよう、一時ファイルから置き換える。
+void replaceFile(std::string_view content, const std::filesystem::path& path)
 {
-    const std::string json = winrt::to_string(object.Stringify());
-
     const auto destination = std::filesystem::absolute(path);
     GUID id{};
     winrt::check_hresult(CoCreateGuid(&id));
@@ -247,7 +251,7 @@ void writeJsonFile(const JsonObject& object, const std::filesystem::path& path)
     {
         std::ofstream output(temporary, std::ios::binary);
         output.exceptions(std::ios::failbit | std::ios::badbit);
-        output.write(json.data(), static_cast<std::streamsize>(json.size()));
+        output.write(content.data(), static_cast<std::streamsize>(content.size()));
         output.close();
         winrt::check_bool(MoveFileExW(temporary.c_str(), destination.c_str(),
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH));
@@ -258,6 +262,11 @@ void writeJsonFile(const JsonObject& object, const std::filesystem::path& path)
         std::filesystem::remove(temporary, ignored);
         throw;
     }
+}
+
+void writeJsonFile(const JsonObject& object, const std::filesystem::path& path)
+{
+    replaceFile(winrt::to_string(object.Stringify()), path);
 }
 
 void saveDesign(const DesignInput& input, const std::filesystem::path& path)

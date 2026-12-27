@@ -26,6 +26,7 @@
 
 namespace
 {
+    constexpr wchar_t viewerClassName[] = L"ppe.viewer";
     constexpr UINT openCommand = 100;
     constexpr UINT saveCommand = 101;
     constexpr UINT saveAsCommand = 102;
@@ -230,6 +231,21 @@ namespace
         };
     }
 
+    void showError(HWND window, const wchar_t* message)
+    {
+        MessageBoxW(window, message, L"ppe", MB_OK | MB_ICONERROR);
+    }
+
+    bool hasOtherViewer(HWND window)
+    {
+        HWND other{};
+        while ((other = FindWindowExW(nullptr, other, viewerClassName, nullptr)) != nullptr)
+        {
+            if (other != window) return true;
+        }
+        return false;
+    }
+
     class Viewer
     {
     public:
@@ -250,12 +266,47 @@ namespace
             displayDpi = session.dpi;
             setActualSize(session.actualSize);
             pan = {session.panX, session.panY};
-            showDesign(session.design.value_or(defaultDesign()), session.designPath, session.selectedWing);
-            unsaved = session.design.has_value() && session.unsaved;
+            backupNeeded = session.loadFailed;
+            if (backupNeeded)
+            {
+                MessageBoxW(window, L"前回の状態を読み込めませんでした。\n"
+                    L"前回のデータは、終了時に %LOCALAPPDATA%\\ppe\\session.backup-番号.json として残します。",
+                    L"ppe", MB_OK | MB_ICONWARNING);
+            }
+            auto restored = session.design.value_or(defaultDesign());
+            bool restoredUnsaved = session.design.has_value() && session.unsaved;
+            // 未保存の変更がなければ、終了後に他のアプリで更新された内容を読み直す。
+            if (session.design && !session.unsaved && session.designPath.is_absolute())
+            {
+                try { restored = readDesign(session.designPath); }
+                catch (...)
+                {
+                    restoredUnsaved = true;
+                    const auto message = L"前回のファイルを読み込めないため、前回終了時の内容を未保存の設計として表示します。\n"
+                        + session.designPath.wstring();
+                    MessageBoxW(window, message.c_str(), L"ppe", MB_OK | MB_ICONWARNING);
+                }
+            }
+            showDesign(restored, session.designPath, session.selectedWing);
+            unsaved = restoredUnsaved;
             updateTitle();
         }
 
-        void remember() const
+        bool prepareClose()
+        {
+            // 状態の保存先は共通のため、他のppeが後から上書きする前に保存を確認する。
+            const bool confirmed = unsaved && hasOtherViewer(window);
+            if (confirmed && !canReplaceDesign()) return false;
+            try { remember(); }
+            catch (...)
+            {
+                showError(window, L"現在の状態を保存できませんでした。");
+                return confirmed || canReplaceDesign();
+            }
+            return true;
+        }
+
+        void remember()
         {
             SessionState session;
             session.dpi = displayDpi;
@@ -270,14 +321,22 @@ namespace
                 session.unsaved = unsaved;
                 session.designPath = filePath;
             }
+            if (backupNeeded)
+            {
+                backupSession();
+                backupNeeded = false;
+            }
             saveSession(session);
         }
 
         void open(const std::filesystem::path& path)
         {
-            const auto loaded = readDesign(path);
+            // 同じファイルへ保存した場合に備え、保存確認の後で読み込む。
+            if (!canReplaceDesign()) return;
+            const auto absolutePath = std::filesystem::absolute(path);
+            const auto loaded = readDesign(absolutePath);
             pan = {};
-            showDesign(loaded, path, 0);
+            showDesign(loaded, absolutePath, 0);
         }
 
         void newDesign()
@@ -294,10 +353,7 @@ namespace
             winrt::check_hresult(dialog->SetOptions(FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST));
             if (const auto path = choosePath(*dialog, window))
             {
-                const auto loaded = readDesign(*path);
-                if (!canReplaceDesign()) return;
-                pan = {};
-                showDesign(loaded, *path, 0);
+                open(*path);
             }
         }
 
@@ -522,25 +578,26 @@ namespace
             if (!drag) return;
             const float dx = (x - drag->startX) / drag->transform.scale;
             const float dy = (y - drag->startY) / drag->transform.scale;
-            Wing wing = drag->original;
+            // 連動して計算された寸法を入力値へ書き戻さないよう、操作した項目だけを変更する。
+            const Wing& original = drag->original;
+            Wing& wing = input.wings[drag->wing];
             switch (drag->vertex)
             {
             case 0:
-                wing.position += dy;
+                wing.position = original.position + dy;
                 break;
             case 1:
-                wing.span = std::max(5.0f, wing.span + dx);
+                wing.span = std::max(5.0f, original.span + dx);
                 wing.sweep = std::clamp(std::atan2(drag->tipOffset + dy, wing.span)
                     * 180.0f / std::numbers::pi_v<float>, -60.0f, 60.0f);
                 break;
             case 2:
-                wing.tip = std::max(5.0f, wing.tip + dy);
+                wing.tip = std::max(5.0f, original.tip + dy);
                 break;
             case 3:
-                wing.root = std::max(10.0f, wing.root + dy);
+                wing.root = std::max(10.0f, original.root + dy);
                 break;
             }
-            input.wings[drag->wing] = wing;
             designChanged();
             syncFields();
         }
@@ -599,6 +656,7 @@ namespace
         std::array<HWND, fieldRows.size()> fields{};
         bool unsaved = false;
         bool syncingFields = false;
+        bool backupNeeded = false;
         DrawingTransform transform{};
         float displayDpi = 82.0f;
         bool actualSize = false;
@@ -614,6 +672,8 @@ namespace
 
         void showDesign(const DesignInput& loaded, const std::filesystem::path& path, size_t wing)
         {
+            endDrag();
+            endPan();
             input = loaded;
             selectedWing = wing;
             recalculate();
@@ -857,11 +917,6 @@ namespace
         }
     };
 
-    void showError(HWND window, const wchar_t* message)
-    {
-        MessageBoxW(window, message, L"ppe", MB_OK | MB_ICONERROR);
-    }
-
     LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
     {
         if (message == WM_NCCREATE)
@@ -962,9 +1017,27 @@ namespace
             return 0;
         }
         case WM_CLOSE:
-            try { viewer->remember(); }
-            catch (...) { showError(window, L"現在の状態を保存できませんでした。"); }
+            try
+            {
+                if (!viewer->prepareClose()) return 0;
+            }
+            catch (...)
+            {
+                showError(window, L"PPの設計JSONを保存できませんでした。");
+                return 0;
+            }
             DestroyWindow(window);
+            return 0;
+        case WM_ENDSESSION:
+            if (wParam)
+            {
+                try { viewer->remember(); }
+                catch (...)
+                {
+                    // Windowsの終了処理中は、応答待ちになるメッセージを表示しない。
+                    OutputDebugStringW(L"ppe: 現在の状態を保存できませんでした。\n");
+                }
+            }
             return 0;
         case WM_DESTROY:
             PostQuitMessage(0);
@@ -994,7 +1067,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         windowClass.hIconSm = static_cast<HICON>(LoadImageW(instance, icon, IMAGE_ICON,
             GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
         windowClass.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-        windowClass.lpszClassName = L"ppe.viewer";
+        windowClass.lpszClassName = viewerClassName;
         if (!RegisterClassExW(&windowClass)) throw std::runtime_error("RegisterClassEx failed");
 
         HMENU menu = CreateMenu();
@@ -1025,6 +1098,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 
         viewer.createFields();
         viewer.restore(session);
+        // 保存確認の対象が見えるよう、引数のファイルを開く前に表示する。
+        ShowWindow(window, bounds.maximized ? SW_SHOWMAXIMIZED : show);
         int argc{};
         const auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (argv && argc == 2)
@@ -1033,7 +1108,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
             catch (...) { showError(window, L"PPの設計JSONを開けませんでした。"); }
         }
         LocalFree(argv);
-        ShowWindow(window, bounds.maximized ? SW_SHOWMAXIMIZED : show);
 
         ACCEL fileShortcuts[] = {
             {FVIRTKEY | FCONTROL, 'N', newCommand},

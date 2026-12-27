@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <array>
-#include <fstream>
 #include <iomanip>
 #include <locale>
 #include <span>
+#include <sstream>
 #include <string_view>
 
 namespace
@@ -144,7 +144,7 @@ void exportDrawing(const Design& design, const std::filesystem::path& path, Draw
     const double halfWidth = std::max(cg, design.fuselageLength - cg) + 20;
     const double halfHeight = design.main.dimensions.span + 20;
 
-    std::ofstream out(path, std::ios::binary);
+    std::ostringstream out;
     out.exceptions(std::ios::failbit | std::ios::badbit);
     out.imbue(std::locale::classic());
     out << std::fixed << std::setprecision(8);
@@ -205,5 +205,5 @@ void exportDrawing(const Design& design, const std::filesystem::path& path, Draw
 
     if (format == DrawingFormat::svg) out << "</g>\n</svg>\n";
     else finishDxf(out);
-    out.close();
+    replaceFile(out.str(), path);
 }

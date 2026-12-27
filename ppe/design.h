@@ -2,6 +2,7 @@
 
 #include <array>
 #include <filesystem>
+#include <string_view>
 
 struct Wing
 {
@@ -59,6 +60,7 @@ DesignInput readDesign(const std::filesystem::path& path);
 Design calculateDesign(const DesignInput& input);
 Design loadDesign(const std::filesystem::path& path);
 void saveDesign(const DesignInput& input, const std::filesystem::path& path);
+void replaceFile(std::string_view content, const std::filesystem::path& path);
 
 enum class DrawingFormat { svg, dxf };
 void exportDrawing(const Design& design, const std::filesystem::path& path, DrawingFormat format);

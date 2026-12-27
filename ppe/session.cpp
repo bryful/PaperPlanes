@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <memory>
+#include <string>
 
 namespace
 {
@@ -68,12 +69,28 @@ SessionState readSession()
     catch (const winrt::hresult_error&)
     {
         // Ignore preferences that cannot be read or no longer match the format.
+        session.loadFailed = true;
     }
     catch (const std::exception&)
     {
         // Keep the defaults for values that could not be read.
+        session.loadFailed = true;
     }
     return session;
+}
+
+void backupSession()
+{
+    const auto path = sessionPath();
+    if (!std::filesystem::exists(path)) return;
+
+    int number = 1;
+    std::filesystem::path backup;
+    do
+    {
+        backup = path.parent_path() / (L"session.backup-" + std::to_wstring(number++) + L".json");
+    } while (std::filesystem::exists(backup));
+    std::filesystem::copy_file(path, backup);
 }
 
 void saveSession(const SessionState& session)

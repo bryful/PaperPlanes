@@ -24,7 +24,9 @@ struct SessionState
     std::optional<DesignInput> design;
     bool unsaved = false;
     std::filesystem::path designPath;
+    bool loadFailed = false;
 };
 
 SessionState readSession();
+void backupSession();
 void saveSession(const SessionState& session);
