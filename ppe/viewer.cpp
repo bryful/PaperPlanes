@@ -38,6 +38,9 @@ namespace
     constexpr UINT newCommand = 106;
     constexpr UINT exportSvgCommand = 107;
     constexpr UINT exportDxfCommand = 108;
+    constexpr UINT_PTR fileCheckTimer = 1;
+    constexpr UINT fileCheckInterval = 500;
+    constexpr int maxReadFailures = 4;
     constexpr float millimetersPerInch = 25.4f;
     const COMDLG_FILTERSPEC designFormats[] = {{L"PP 設計ファイル (*.json)", L"*.json"}};
     constexpr int canvasLeft = 461;
@@ -260,6 +263,14 @@ namespace
         MessageBoxW(window, message, L"ppe", MB_OK | MB_ICONERROR);
     }
 
+    std::optional<std::filesystem::file_time_type> writeTime(const std::filesystem::path& path)
+    {
+        std::error_code error;
+        const auto time = std::filesystem::last_write_time(path, error);
+        if (error) return std::nullopt;
+        return time;
+    }
+
     bool hasOtherViewer(HWND window)
     {
         HWND other{};
@@ -299,6 +310,7 @@ namespace
             }
             auto restored = session.design.value_or(defaultDesign());
             bool restoredUnsaved = session.design.has_value() && session.unsaved;
+            const auto time = writeTime(session.designPath);
             // 未保存の変更がなければ、終了後に他のアプリで更新された内容を読み直す。
             if (session.design && !session.unsaved && session.designPath.is_absolute())
             {
@@ -312,6 +324,7 @@ namespace
                 }
             }
             showDesign(restored, session.designPath, session.selectedWing);
+            fileTime = time;
             unsaved = restoredUnsaved;
             updateTitle();
         }
@@ -358,9 +371,44 @@ namespace
             // 同じファイルへ保存した場合に備え、保存確認の後で読み込む。
             if (!canReplaceDesign()) return;
             const auto absolutePath = std::filesystem::absolute(path);
+            const auto time = writeTime(absolutePath);
             const auto loaded = readDesign(absolutePath);
             pan = {};
             showDesign(loaded, absolutePath, 0);
+            fileTime = time;
+        }
+
+        // 開いているファイルが他のアプリで更新されていれば読み直す。
+        void checkFile()
+        {
+            // 確認画面の表示中（ウィンドウが無効）やドラッグ中は、終わってから調べる。
+            if (filePath.empty() || drag || panAnchor || !IsWindowEnabled(window)) return;
+            const auto time = writeTime(filePath);
+            if (!time || time == fileTime) return;
+
+            DesignInput loaded{};
+            try { loaded = readDesign(filePath); }
+            catch (...)
+            {
+                // 書き込みの途中かもしれないため、続けて失敗したときだけ知らせる。
+                if (++readFailures < maxReadFailures) return;
+                readFailures = 0;
+                fileTime = time;
+                const auto message = L"他のアプリで変更されたファイルを読み込めませんでした。\n"
+                    L"表示中の設計はそのまま残します。\n" + filePath.wstring();
+                showError(window, message.c_str());
+                return;
+            }
+            readFailures = 0;
+            fileTime = time;
+            if (unsaved)
+            {
+                const auto message = L"開いているファイルが他のアプリで変更されました。\n"
+                    L"編集中の内容を破棄して読み直しますか？\n" + filePath.wstring();
+                if (MessageBoxW(window, message.c_str(), L"ppe",
+                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return;
+            }
+            showDesign(loaded, filePath, selectedWing);
         }
 
         void newDesign()
@@ -386,7 +434,12 @@ namespace
             if (!design) return false;
             if (!format && !saveAs && !filePath.empty())
             {
+                const auto time = writeTime(filePath);
+                if (time && time != fileTime && MessageBoxW(window,
+                    L"開いているファイルが他のアプリで変更されています。\n編集中の内容で上書きしますか？", L"ppe",
+                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return false;
                 saveDesign(input, filePath);
+                fileTime = writeTime(filePath);
                 unsaved = false;
                 updateTitle();
                 return true;
@@ -425,6 +478,7 @@ namespace
                 }
                 saveDesign(input, *path);
                 filePath = *path;
+                fileTime = writeTime(filePath);
                 unsaved = false;
                 updateTitle();
                 return true;
@@ -712,6 +766,8 @@ namespace
 
         DesignInput input{};
         std::filesystem::path filePath;
+        std::optional<std::filesystem::file_time_type> fileTime;
+        int readFailures = 0;
         std::optional<Design> design;
         std::array<HWND, fieldRows.size()> fields{};
         bool unsaved = false;
@@ -1076,6 +1132,11 @@ namespace
                 bounds.right - bounds.left, bounds.bottom - bounds.top, SWP_NOZORDER | SWP_NOACTIVATE);
             return 0;
         }
+        case WM_TIMER:
+            if (wParam != fileCheckTimer) break;
+            try { viewer->checkFile(); }
+            catch (...) { OutputDebugStringW(L"ppe: ファイルの更新を確認できませんでした。\n"); }
+            return 0;
         case WM_SIZE:
             viewer->resize();
             return 0;
@@ -1194,6 +1255,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
             catch (...) { showError(window, L"PPの設計JSONを開けませんでした。"); }
         }
         LocalFree(argv);
+        winrt::check_bool(SetTimer(window, fileCheckTimer, fileCheckInterval, nullptr));
 
         ACCEL fileShortcuts[] = {
             {FVIRTKEY | FCONTROL, 'N', newCommand},
