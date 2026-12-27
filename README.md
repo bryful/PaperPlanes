@@ -21,7 +21,7 @@
 
 ## 入手方法
 
-[ダウンロードページ](https://github.com/bryful/PaperPlanes/releases/latest)から `PaperPlanes_110.zip` をダウンロードし、好きな場所に展開してください。インストールは不要です。
+[ダウンロードページ](https://github.com/bryful/PaperPlanes/releases/latest)から `PaperPlanes_111.zip` をダウンロードし、好きな場所に展開してください。インストールは不要です。
 
 ## 起動と保存
 
@@ -89,8 +89,7 @@ SVGは**Adobe Illustrator**や**Inkscape**、DXFは**Autodesk Fusion**などで�
 
 # コマンドで使う（ppe.exe）
 
-`ppe.exe` は、画面を開かずに計算と図面の書き出しができるコマンド版です。スクリプトやAIに設計を手伝わせるときに使えます。<br>
-※ v1.1.0のZIPには入っていません。
+`ppe.exe` は、画面を開かずに計算と図面の書き出しができるコマンド版です。スクリプトやAIに設計を手伝わせるときに使えます。
 
 PowerShellなどで `ppe.exe` のあるフォルダーを開き、設計ファイルを指定して実行します。
 
