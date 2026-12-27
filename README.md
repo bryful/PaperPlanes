@@ -19,9 +19,13 @@
 
 起動時に `MSVCP140.dll` や `VCRUNTIME140.dll` が見つからないと表示されたら、Microsoftの[Visual C++ 再頒布可能パッケージ（x64）](https://aka.ms/vs/17/release/vc_redist.x64.exe)をインストールしてください。
 
+## 入手方法
+
+[ダウンロードページ](https://github.com/bryful/PaperPlanes/releases/latest)から `PaperPlanes_110.zip` をダウンロードし、好きな場所に展開してください。インストールは不要です。
+
 ## 起動と保存
 
-`ppe_gui.exe` をダブルクリックすると起動します。初回は標準的な寸法の設計が開き、次回からは前回の続きが開きます。
+展開したフォルダーの `ppe_gui.exe` をダブルクリックすると起動します。初回は標準的な寸法の設計が開き、次回からは前回の続きが開きます。
 
 | 操作 | メニュー（ファイル） | キー |
 |---|---|---|
@@ -30,7 +34,7 @@
 | 保存する | 保存 | Ctrl+S |
 | 別の名前で保存する | 名前を付けて保存 | Ctrl+Shift+S |
 
-まず試すなら、サンプルの [WIng_base.json](Sample/WIng_base.json) を開いてみてください。
+まず試すなら、ZIPに入っているサンプルの [WIng_base.json](Sample/WIng_base.json) を開いてみてください。
 
 # 設計の仕方
 
