@@ -5,6 +5,7 @@
 #include <dwrite.h>
 #include <shobjidl.h>
 #include <shellapi.h>
+#include <shellscalingapi.h>
 #include <winrt/base.h>
 
 #include "design.h"
@@ -23,6 +24,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 namespace
 {
@@ -61,8 +63,8 @@ namespace
     {
         size_t wing;
         size_t vertex;
-        int startX;
-        int startY;
+        float startX;
+        float startY;
         Wing original;
         float tipOffset;
         DrawingTransform transform;
@@ -210,6 +212,23 @@ namespace
             IsZoomed(window) != FALSE || (placement.flags & WPF_RESTORETOMAXIMIZED) != 0};
     }
 
+    // 画面配置に使うDPI。小さい画面でも最小ウィンドウが収まる倍率までに抑える。
+    UINT layoutDpi(HMONITOR handle, UINT dpi)
+    {
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
+        if (!GetMonitorInfoW(handle, &monitor)) return dpi;
+        const auto& work = monitor.rcWork;
+        const int limit = std::min(MulDiv(USER_DEFAULT_SCREEN_DPI, work.right - work.left, minWindowWidth),
+            MulDiv(USER_DEFAULT_SCREEN_DPI, work.bottom - work.top, minWindowHeight));
+        return static_cast<UINT>(std::max(USER_DEFAULT_SCREEN_DPI, std::min(static_cast<int>(dpi), limit)));
+    }
+
+    int scaleForDpi(int value, UINT dpi)
+    {
+        return MulDiv(value, static_cast<int>(dpi), USER_DEFAULT_SCREEN_DPI);
+    }
+
     WindowBounds startupBounds(const std::optional<WindowBounds>& previous)
     {
         const WindowBounds defaults{CW_USEDEFAULT, CW_USEDEFAULT, 950, 720, false};
@@ -219,11 +238,16 @@ namespace
         const RECT rectangle{bounds.left, bounds.top, bounds.left + bounds.width, bounds.top + bounds.height};
         MONITORINFO monitor{};
         monitor.cbSize = sizeof(monitor);
-        if (!GetMonitorInfoW(MonitorFromRect(&rectangle, MONITOR_DEFAULTTONEAREST), &monitor)) return defaults;
+        const HMONITOR handle = MonitorFromRect(&rectangle, MONITOR_DEFAULTTONEAREST);
+        if (!GetMonitorInfoW(handle, &monitor)) return defaults;
+        UINT dpiX = USER_DEFAULT_SCREEN_DPI;
+        UINT dpiY = USER_DEFAULT_SCREEN_DPI;
+        winrt::check_hresult(GetDpiForMonitor(handle, MDT_EFFECTIVE_DPI, &dpiX, &dpiY));
+        const UINT dpi = layoutDpi(handle, dpiX);
 
         const auto& work = monitor.rcWork;
-        const int width = std::min(std::max(minWindowWidth, bounds.width), static_cast<int>(work.right - work.left));
-        const int height = std::min(std::max(minWindowHeight, bounds.height), static_cast<int>(work.bottom - work.top));
+        const int width = std::min(std::max(scaleForDpi(minWindowWidth, dpi), bounds.width), static_cast<int>(work.right - work.left));
+        const int height = std::min(std::max(scaleForDpi(minWindowHeight, dpi), bounds.height), static_cast<int>(work.bottom - work.top));
         return {
             std::clamp(bounds.left, static_cast<int>(work.left), static_cast<int>(work.right) - width),
             std::clamp(bounds.top, static_cast<int>(work.top), static_cast<int>(work.bottom) - height),
@@ -430,10 +454,44 @@ namespace
             }
         }
 
-        void beginPan(int x, int y)
+        void setDpi(UINT value)
+        {
+            endDrag();
+            endPan();
+            windowDpi = value;
+            LOGFONTW description{};
+            if (!GetObjectW(GetStockObject(DEFAULT_GUI_FONT), sizeof(description), &description))
+            {
+                throw std::runtime_error("Could not read the default font");
+            }
+            if (windowDpi != USER_DEFAULT_SCREEN_DPI) description.lfHeight = -scaleForDpi(12, windowDpi);
+            FontHandle font{CreateFontIndirectW(&description), DeleteObject};
+            if (!font) throw std::runtime_error("Could not create the field font");
+            for (size_t i = 0; i < fields.size(); ++i)
+            {
+                SendMessageW(fields[i], WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), FALSE);
+                SetWindowPos(fields[i], nullptr, scaleForDpi(218, windowDpi), scaleForDpi(fieldRows[i], windowDpi),
+                    scaleForDpi(79, windowDpi), scaleForDpi(20, windowDpi), SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            fieldFont = std::move(font);
+            resize();
+        }
+
+        UINT currentDpi() const
+        {
+            return windowDpi;
+        }
+
+        // マウス座標を、拡大率100%を基準とした画面配置の座標に変換する。
+        float layoutPosition(int pixels) const
+        {
+            return pixels * static_cast<float>(USER_DEFAULT_SCREEN_DPI) / windowDpi;
+        }
+
+        void beginPan(float x, float y)
         {
             if (!design || !actualSize || drag || x < canvasLeft) return;
-            panAnchor = POINT{x, y};
+            panAnchor = D2D1::Point2F(x, y);
             SetCapture(window);
         }
 
@@ -454,9 +512,9 @@ namespace
                     reinterpret_cast<HMENU>(static_cast<UINT_PTR>(firstWingField + i)),
                     GetModuleHandleW(nullptr), nullptr);
                 if (!fields[i]) throw std::runtime_error("Could not create wing fields");
-                SendMessageW(fields[i], WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), FALSE);
                 SendMessageW(fields[i], EM_SETLIMITTEXT, 24, 0);
             }
+            setDpi(layoutDpi(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), GetDpiForWindow(window)));
         }
 
         void fieldChanged(size_t field, UINT notification)
@@ -516,7 +574,7 @@ namespace
             return true;
         }
 
-        void pointerDown(int x, int y)
+        void pointerDown(float x, float y)
         {
             if (!design || panAnchor) return;
             SetFocus(window);
@@ -565,13 +623,13 @@ namespace
             InvalidateRect(window, nullptr, FALSE);
         }
 
-        void pointerMove(int x, int y)
+        void pointerMove(float x, float y)
         {
             if (panAnchor)
             {
-                pan.x += static_cast<float>(x - panAnchor->x);
-                pan.y += static_cast<float>(y - panAnchor->y);
-                panAnchor = POINT{x, y};
+                pan.x += x - panAnchor->x;
+                pan.y += y - panAnchor->y;
+                panAnchor = D2D1::Point2F(x, y);
                 InvalidateRect(window, nullptr, FALSE);
                 return;
             }
@@ -626,7 +684,7 @@ namespace
             {
                 winrt::check_hresult(factory->CreateHwndRenderTarget(
                     D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
-                        D2D1::PixelFormat(), 96.0f, 96.0f),
+                        D2D1::PixelFormat(), static_cast<float>(windowDpi), static_cast<float>(windowDpi)),
                     D2D1::HwndRenderTargetProperties(window, D2D1::SizeU(bounds.right, bounds.bottom)),
                     target.put()));
                 winrt::check_hresult(target->CreateSolidColorBrush(ink, brush.put()));
@@ -650,6 +708,8 @@ namespace
         }
 
     private:
+        using FontHandle = std::unique_ptr<std::remove_pointer_t<HFONT>, decltype(&DeleteObject)>;
+
         DesignInput input{};
         std::filesystem::path filePath;
         std::optional<Design> design;
@@ -659,9 +719,11 @@ namespace
         bool backupNeeded = false;
         DrawingTransform transform{};
         float displayDpi = 82.0f;
+        UINT windowDpi = USER_DEFAULT_SCREEN_DPI;
+        FontHandle fieldFont{nullptr, DeleteObject};
         bool actualSize = false;
         D2D1_POINT_2F pan{};
-        std::optional<POINT> panAnchor;
+        std::optional<D2D1_POINT_2F> panAnchor;
         std::optional<WingDrag> drag;
         size_t selectedWing = 0;
         winrt::com_ptr<ID2D1Factory> factory;
@@ -862,10 +924,11 @@ namespace
                 back = std::max({back, w.position + w.root, tip + w.tip});
                 span = std::max(span, bases[i] + w.span);
             }
-            const float actualScale = displayDpi / millimetersPerInch;
+            // 実寸は物理ピクセルで決まるため、Direct2Dによる拡大分を打ち消す。
+            const float actualScale = layoutPosition(1) * displayDpi / millimetersPerInch;
             const float scaleToUse = actualSize ? actualScale : std::min({actualScale,
-                (canvas.right - canvas.left - 48) / span,
-                (canvas.bottom - canvas.top - 44) / (back - front)});
+                std::max(1.0f, canvas.right - canvas.left - 48) / span,
+                std::max(1.0f, canvas.bottom - canvas.top - 44) / (back - front)});
             const auto grid = D2D1::ColorF(0xB3B3B3);
             transform = drag ? drag->transform
                 : DrawingTransform{canvas.left + 32 + pan.x, canvas.top + 22 - front * scaleToUse + pan.y, scaleToUse};
@@ -932,7 +995,8 @@ namespace
         switch (message)
         {
         case WM_GETMINMAXINFO:
-            reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = {minWindowWidth, minWindowHeight};
+            reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = {
+                scaleForDpi(minWindowWidth, viewer->currentDpi()), scaleForDpi(minWindowHeight, viewer->currentDpi())};
             return 0;
         case WM_COMMAND:
             if (LOWORD(wParam) >= firstWingField && LOWORD(wParam) < firstWingField + fieldRows.size())
@@ -981,13 +1045,16 @@ namespace
             }
             break;
         case WM_LBUTTONDOWN:
-            viewer->pointerDown(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+            viewer->pointerDown(viewer->layoutPosition(GET_X_LPARAM(lParam)),
+                viewer->layoutPosition(GET_Y_LPARAM(lParam)));
             return 0;
         case WM_MOUSEMOVE:
-            viewer->pointerMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+            viewer->pointerMove(viewer->layoutPosition(GET_X_LPARAM(lParam)),
+                viewer->layoutPosition(GET_Y_LPARAM(lParam)));
             return 0;
         case WM_RBUTTONDOWN:
-            viewer->beginPan(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+            viewer->beginPan(viewer->layoutPosition(GET_X_LPARAM(lParam)),
+                viewer->layoutPosition(GET_Y_LPARAM(lParam)));
             return 0;
         case WM_RBUTTONUP:
             viewer->endPan();
@@ -1000,6 +1067,15 @@ namespace
             viewer->endDrag();
             viewer->endPan();
             return 0;
+        case WM_DPICHANGED:
+        {
+            const auto& bounds = *reinterpret_cast<const RECT*>(lParam);
+            try { viewer->setDpi(layoutDpi(MonitorFromRect(&bounds, MONITOR_DEFAULTTONEAREST), LOWORD(wParam))); }
+            catch (...) { showError(window, L"画面の拡大率に合わせて表示を変更できませんでした。"); }
+            SetWindowPos(window, nullptr, bounds.left, bounds.top,
+                bounds.right - bounds.left, bounds.bottom - bounds.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            return 0;
+        }
         case WM_SIZE:
             viewer->resize();
             return 0;
@@ -1097,6 +1173,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         }
 
         viewer.createFields();
+        if (bounds.left == CW_USEDEFAULT && viewer.currentDpi() != USER_DEFAULT_SCREEN_DPI)
+        {
+            // 拡大した初期サイズが画面からはみ出さないように収める。
+            RECT initial{};
+            winrt::check_bool(GetWindowRect(window, &initial));
+            const auto fitted = startupBounds(WindowBounds{initial.left, initial.top,
+                scaleForDpi(bounds.width, viewer.currentDpi()), scaleForDpi(bounds.height, viewer.currentDpi()), false});
+            SetWindowPos(window, nullptr, fitted.left, fitted.top, fitted.width, fitted.height,
+                SWP_NOZORDER | SWP_NOACTIVATE);
+        }
         viewer.restore(session);
         // 保存確認の対象が見えるよう、引数のファイルを開く前に表示する。
         ShowWindow(window, bounds.maximized ? SW_SHOWMAXIMIZED : show);

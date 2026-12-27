@@ -9,7 +9,7 @@ add_executable(ppe main.cpp)
 target_link_libraries(ppe PRIVATE ppe_design)
 
 add_executable(ppe_gui WIN32 viewer.cpp viewer.rc session.cpp)
-target_link_libraries(ppe_gui PRIVATE ppe_design d2d1 dwrite ole32 shell32)
+target_link_libraries(ppe_gui PRIVATE ppe_design d2d1 dwrite ole32 shell32 shcore)
 
 foreach(target IN ITEMS ppe_design ppe ppe_gui)
     target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4;/EHsc;/utf-8>)
