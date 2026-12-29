@@ -21,7 +21,7 @@
 
 ## 入手方法
 
-[ダウンロードページ](https://github.com/bryful/PaperPlanes/releases/latest)から `PaperPlanes_111.zip` をダウンロードし、好きな場所に展開してください。インストールは不要です。
+[ダウンロードページ](https://github.com/bryful/PaperPlanes/releases/latest)から `PaperPlanes_112.zip` をダウンロードし、好きな場所に展開してください。インストールは不要です。
 
 ## 起動と保存
 
@@ -146,6 +146,7 @@ AI向けの作業指示書 [AI_GUIDE.md](AI_GUIDE.md) を用意しています�
 * v1.0.3 DXF/SVG書き出しの時90度回転させるようにした。重心位置が中心に来るようにした。
 * v1.1.0 C++にリライト。
 * v1.1.1 機能拡張
+* v1.1.2 AI向けの作業指示書（AI_GUIDE.md）を追加。
 
 
 # License
