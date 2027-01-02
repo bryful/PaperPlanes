@@ -21,7 +21,7 @@
 
 ## 入手方法
 
-[ダウンロードページ](https://github.com/bryful/PaperPlanes/releases/latest)から `PaperPlanes_112.zip` をダウンロードし、好きな場所に展開してください。インストールは不要です。
+[ダウンロードページ](https://github.com/bryful/PaperPlanes/releases/latest)から `PaperPlanes_113.zip` をダウンロードし、好きな場所に展開してください。インストールは不要です。
 
 ## 起動と保存
 
@@ -148,6 +148,7 @@ AI向けの作業指示書 [AI_GUIDE.md](AI_GUIDE.md) を用意しています�
 * v1.1.0 C++にリライト。
 * v1.1.1 機能拡張
 * v1.1.2 AI向けの作業指示書（AI_GUIDE.md）を追加。
+* v1.1.3 書き出したDXFをAutodesk Fusionで読み込めるように修正。
 
 
 # License

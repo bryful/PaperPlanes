@@ -219,11 +219,11 @@ ppe.exe <設計.json> [--json] [--svg <出力.svg>] [--dxf <出力.dxf>]
 
 ```text
 AI_GUIDE.mdの指示に従って、紙飛行機を設計してください。
-- ppe.exeの場所：C:\PaperPlanes_112
+- ppe.exeの場所：C:\PaperPlanes_113
 - 尾翼：双垂直尾翼
 - 全幅：180 mm
 - 胴体長：200 mm以下
-- 保存先：C:\PaperPlanes_112\新しい機体.json
+- 保存先：C:\PaperPlanes_113\新しい機体.json
 - 図面：SVGも書き出す
 ```
 
