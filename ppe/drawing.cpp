@@ -25,13 +25,24 @@ namespace
         return {{{root, -w.offset}, {tip, -outer}, {tip + w.tip, -outer}, {root + w.root, -w.offset}}};
     }
 
+    void startTable(std::ostream& out, std::string_view name, std::string_view handle, int count)
+    {
+        out << "0\nTABLE\n2\n" << name << "\n5\n" << handle << "\n330\n0\n100\nAcDbSymbolTable\n70\n" << count << '\n';
+    }
+
+    // Fusion requires all nine tables, the layer plot-style handle, and the OBJECTS dictionaries.
     void startDxf(std::ostream& out)
     {
         out << "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n"
             << "9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n9\n$HANDSEED\n5\n100\n"
             << "0\nENDSEC\n0\nSECTION\n2\nTABLES\n";
 
-        out << "0\nTABLE\n2\nLTYPE\n5\n1\n330\n0\n100\nAcDbSymbolTable\n70\n3\n";
+        startTable(out, "APPID", "32", 1);
+        out << "0\nAPPID\n5\n33\n330\n32\n100\nAcDbSymbolTableRecord\n100\nAcDbRegAppTableRecord\n2\nACAD\n70\n0\n0\nENDTAB\n";
+        startTable(out, "VPORT", "34", 1);
+        out << "0\nVPORT\n5\n35\n330\n34\n100\nAcDbSymbolTableRecord\n100\nAcDbViewportTableRecord\n2\n*Active\n70\n0\n"
+            << "10\n0\n20\n0\n11\n1\n21\n1\n12\n0\n22\n0\n40\n300\n41\n1\n0\nENDTAB\n";
+        startTable(out, "LTYPE", "1", 3);
         constexpr std::array<std::string_view, 3> linetypes{"Continuous", "ByLayer", "ByBlock"};
         for (std::size_t i = 0; i < linetypes.size(); ++i)
         {
@@ -39,10 +50,21 @@ namespace
                 << "100\nAcDbLinetypeTableRecord\n2\n" << linetypes[i]
                 << "\n70\n0\n3\n\n72\n65\n73\n0\n40\n0\n";
         }
-        out << "0\nENDTAB\n0\nTABLE\n2\nLAYER\n5\n5\n330\n0\n100\nAcDbSymbolTable\n70\n1\n"
-            << "0\nLAYER\n5\n6\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n"
-            << "2\n0\n70\n0\n62\n7\n6\nContinuous\n0\nENDTAB\n"
-            << "0\nTABLE\n2\nBLOCK_RECORD\n5\n7\n330\n0\n100\nAcDbSymbolTable\n70\n2\n";
+        out << "0\nENDTAB\n";
+        startTable(out, "LAYER", "5", 1);
+        out << "0\nLAYER\n5\n6\n330\n5\n100\nAcDbSymbolTableRecord\n100\nAcDbLayerTableRecord\n"
+            << "2\n0\n70\n0\n62\n7\n6\nContinuous\n390\n0\n0\nENDTAB\n";
+        startTable(out, "STYLE", "36", 1);
+        out << "0\nSTYLE\n5\n37\n330\n36\n100\nAcDbSymbolTableRecord\n100\nAcDbTextStyleTableRecord\n"
+            << "2\nStandard\n3\nsimplex.shx\n70\n0\n40\n0\n41\n1\n0\nENDTAB\n";
+        startTable(out, "DIMSTYLE", "38", 1);
+        out << "100\nAcDbDimStyleTable\n0\nDIMSTYLE\n105\n39\n330\n38\n100\nAcDbSymbolTableRecord\n"
+            << "100\nAcDbDimStyleTableRecord\n2\nStandard\n70\n0\n0\nENDTAB\n";
+        startTable(out, "VIEW", "3A", 0);
+        out << "0\nENDTAB\n";
+        startTable(out, "UCS", "3B", 0);
+        out << "0\nENDTAB\n";
+        startTable(out, "BLOCK_RECORD", "7", 2);
     }
 
     struct DxfSpace
@@ -76,7 +98,12 @@ namespace
     void finishDxf(std::ostream& out)
     {
         out << "0\nENDSEC\n0\nSECTION\n2\nOBJECTS\n"
-            << "0\nDICTIONARY\n5\n30\n330\n0\n100\nAcDbDictionary\n281\n1\n3\nACAD_LAYOUT\n350\n31\n"
+            << "0\nDICTIONARY\n5\n30\n330\n0\n100\nAcDbDictionary\n281\n1\n"
+            << "3\nACAD_GROUP\n350\n3C\n3\nACAD_LAYOUT\n350\n31\n3\nACAD_MLINESTYLE\n350\n3D\n"
+            << "0\nDICTIONARY\n5\n3C\n330\n30\n100\nAcDbDictionary\n281\n1\n"
+            << "0\nDICTIONARY\n5\n3D\n330\n30\n100\nAcDbDictionary\n281\n1\n3\nStandard\n350\n3E\n"
+            << "0\nMLINESTYLE\n5\n3E\n330\n3D\n100\nAcDbMlineStyle\n2\nStandard\n70\n0\n3\n\n62\n256\n51\n90\n52\n90\n"
+            << "71\n2\n49\n0.5\n62\n256\n6\nByLayer\n49\n-0.5\n62\n256\n6\nByLayer\n"
             << "0\nDICTIONARY\n5\n31\n330\n30\n100\nAcDbDictionary\n281\n1\n";
         for (const auto& space : {model, paper})
         {

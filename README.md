@@ -77,7 +77,8 @@
 
 ## 6. 図面を書き出す
 「ファイル」メニューの「SVGに書き出す」か「DXFに書き出す」を選びます。図面は実寸（mm）で、黒い線の重心位置が原点です。<br>
-SVGは**Adobe Illustrator**や**Inkscape**、DXFは**Autodesk Fusion**などで開き、仕上げに使えます。
+SVGは**Adobe Illustrator**や**Inkscape**、DXFは**Autodesk Fusion**などで開き、仕上げに使えます。<br>
+Fusionでは、DXFを**XY平面**に挿入してください。ほかの平面では、上下が逆に見えることがあります。
 
 # 画面に実寸で表示する
 
